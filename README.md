@@ -2,7 +2,9 @@
 
 Standalone Magisk / KernelSU module for the REDMAGIC 11 Pro **NX809J**, designed for stock REDMAGICOS. Automatically recovers confirmed stale stock-launcher Home gesture routing for the selected third-party launcher. Independent of nubia-ly, Vector, Redmagic 11 Toolbox and Trigger Bridge. No launcher package is hardcoded as the preferred Home app.
 
-**0.1.5-test — phone validation required.** The manual recovery action was verified on an affected phone; the updated automatic checks still require phone testing. The original automatic recovery was verified on REDMAGICOS11.0.18MR1_GB / launcher 16.0.020.000.2603171131; these identify the tested build, not a requirement. There is no exact Android SDK, REDMAGICOS or launcher-version restriction. Unknown failure evidence never triggers a speculative restart; the existing recognized failure still recovers automatically.
+**0.1.6-test — phone validation required.** Adds recovery for a confirmed stale Quickstep route while the selected launcher's Home is foreground. The original stock-Home recovery remains enabled. The original automatic recovery was verified on REDMAGICOS11.0.18MR1_GB / launcher 16.0.020.000.2603171131; these identify the tested build, not a requirement. There is no exact Android SDK, REDMAGICOS or launcher-version restriction. Unknown failure evidence never triggers a speculative restart.
+
+The new path checks the focused component belongs to the unchanged selected Home package and has an activity resolver filter containing both HOME and LAUNCHER_APP. This distinguishes Nova's regular Home from its separate HomeReset activity. Some launchers may lack this filter and remain on the existing stock-Home path. The selected Home must remain foreground throughout confirmation and the final check; a focus change cancels the attempt. After restarting the stock provider, the guard does not relaunch Home over the selected launcher.
 
 ## Compatibility across firmware and launcher versions
 
@@ -50,7 +52,7 @@ Automatic recovery requires all of these conditions:
 - Exactly one saved HOME role holder that is a third-party package. Selecting the stock launcher, Game Space or a setup/provisioning Home does not qualify.
 - Three consecutive stale observations over at least ten seconds: `isDefaultHome=false`, `isHomeDisabled=false`, `homeAndOverviewSame=true`, and the identified stock Home activity targeted for both Home and Overview (or the verified legacy Quickstep target).
 - The saved default remains the same package throughout confirmation and immediately before recovery.
-- The stock Home activity is foreground throughout confirmation and immediately before recovery. Merely opening Recents does not qualify; another app in front defers recovery.
+- Either the stock Home activity, or the selected launcher's verified foreground Home activity, remains foreground throughout confirmation and immediately before recovery. Merely opening Recents does not qualify; another app in front defers recovery.
 - The selected package is installed for user 0, visible, enabled, not suspended and not quarantined, checked before confirmation and again immediately before recovery.
 - No recovery attempt within the last ten minutes, and fewer than three attempts this boot/monitor session.
 
@@ -70,7 +72,7 @@ The loop sleeps 30 seconds between checks; only a suspect state adds two five-se
 4. After unlocking and at least 90 seconds uptime, use the module's **Action** button. It prints the module version, monitor liveness, selected Home, current routing, exact live eligibility result and recorded recovery results. Action saves a support report and never restarts launchers.
 5. If the bug is present, leave stock Home visible for about a minute. Read Action afterward; `confirmed mismatch; recovery attempt ...` followed by `post-recovery routing: healthy` is evidence of an automatic recovery.
 
-Healthy routing should show `monitoring: healthy baseline learned`; that observed component improves launch specificity but is optional. A stale state while another app is foreground shows `waiting for stock Home foreground`. Paused checks report their reason. Zero attempts alone is not proof that recovery works.
+Healthy routing should show `monitoring: healthy baseline learned`; that observed component improves launch specificity but is optional. A stale state while another app is foreground shows `waiting for eligible Home foreground`. Paused checks report their reason. Zero attempts alone is not proof that recovery works.
 
 Script-only module: no mount/metamodule dependency. Installation through Magisk and KernelSU still needs phone validation for this test version.
 

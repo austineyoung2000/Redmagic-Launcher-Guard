@@ -133,6 +133,39 @@ eligible() {
 
 read_routing() { dumpsys -t 4 activity service "$SERVICE" 2>/dev/null; }
 foreground_ok() { dumpsys -t 4 activity activities 2>/dev/null | stock_home_foreground; }
+# Only accept a foreground activity belonging to the selected launcher whose
+# own resolver filter advertises both HOME and LAUNCHER_APP. Nova also exposes
+# a separate HomeReset HOME activity, which must not trigger this recovery.
+selected_home_component() {
+    focus=$(dumpsys -t 4 activity activities 2>/dev/null | awk '
+      /topResumedActivity=/ { for(i=1;i<=NF;i++) if($i ~ /^[A-Za-z0-9_.$]+\/[A-Za-z0-9_.$]+$/) { count++; value=$i } }
+      END { if(count==1) print value }')
+    [ "${focus%%/*}" = "$BASE_HOLDER" ] || return 1
+    focus=$(canonical_component "$focus")
+    [ -n "$focus" ] || return 1
+    dumpsys -t 4 package "$BASE_HOLDER" 2>/dev/null | awk -v wanted="$focus" '
+      /^Activity Resolver Table:/ { inside=1; next }
+      /^(Service|Receiver|Provider) Resolver Table:/ { inside=0 }
+      inside {
+        for(i=1;i<=NF;i++) if($i ~ /^[A-Za-z0-9_.$]+\/[A-Za-z0-9_.$]+$/) {
+          split($i,a,"/"); candidate=$i
+          if(substr(a[2],1,1)==".") candidate=a[1] "/" a[1] a[2]
+          home=0; app=0
+        }
+        if(candidate==wanted && /Category: "android.intent.category.HOME"/) home=1
+        if(candidate==wanted && /Category: "android.intent.category.LAUNCHER_APP"/) app=1
+        if(home && app) found=1
+      }
+      END { exit !found }' || return 1
+    printf '%s\n' "$focus"
+}
+recovery_foreground_ok() {
+    case "$RECOVERY_FOREGROUND" in
+      stock) foreground_ok ;;
+      selected) [ "$(selected_home_component)" = "$SELECTED_COMPONENT" ] ;;
+      *) return 1 ;;
+    esac
+}
 uptime_seconds() { cut -d. -f1 /proc/uptime; }
 log_event() {
     if [ -f "$STATE/events.log" ] && [ "$(wc -c < "$STATE/events.log")" -gt 32768 ]; then
@@ -143,7 +176,7 @@ log_event() {
 capture() {
     [ ! -f "$STATE/latest.txt" ] || mv -f "$STATE/latest.txt" "$STATE/previous.txt"
     {
-        echo "Redmagic Launcher Guard 0.1.5-test"
+        echo "Redmagic Launcher Guard $(sed -n 's/^version=//p' "$MODDIR/module.prop")"
         date
         echo "Reason: $1"
         echo "Model: $(getprop ro.product.model)"
@@ -175,7 +208,7 @@ write_status() {
 }
 
 # A small retained snapshot survives opening KernelSU, which changes foreground.
-# Caller must have observed stale routing with stock Home foreground.
+# Caller must have observed stale routing with an eligible Home foreground.
 remember_incident() {
     incident_now=$(uptime_seconds)
     if [ "${last_incident:-0}" != 0 ] && [ "$((incident_now-last_incident))" -lt 600 ]; then

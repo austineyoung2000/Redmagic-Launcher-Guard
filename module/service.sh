@@ -63,11 +63,18 @@ while active_module; do
         write_status "blocked: unknown routing output"
         continue
     fi
-    if ! foreground_ok; then
-        write_status "stale routing: waiting for stock Home foreground"
-        continue
+    SELECTED_COMPONENT=
+    if foreground_ok; then
+        RECOVERY_FOREGROUND=stock
+    else
+        SELECTED_COMPONENT=$(selected_home_component)
+        if [ -z "$SELECTED_COMPONENT" ]; then
+            write_status "stale routing: waiting for eligible Home foreground"
+            continue
+        fi
+        RECOVERY_FOREGROUND=selected
     fi
-    remember_incident "stale routing with stock Home foreground" "$routing_dump"
+    remember_incident "stale routing with $RECOVERY_FOREGROUND Home foreground" "$routing_dump"
     now=$(uptime_seconds)
     if [ "$last_attempt" != 0 ] && [ "$((now-last_attempt))" -lt 600 ]; then
         write_status "stale routing: cooldown"
@@ -85,15 +92,15 @@ while active_module; do
     confirmed=1
     for sample in 2 3; do
         sleep 5
-        if ! eligible || ! foreground_ok || [ "$(read_routing | routing_state)" != stale ]; then
+        if ! eligible || ! recovery_foreground_ok || [ "$(read_routing | routing_state)" != stale ]; then
             confirmed=0
             break
         fi
     done
     [ "$confirmed" = 1 ] || continue
-    capture "three persistent stale-routing samples with stock Home foreground"
+    capture "three persistent stale-routing samples with $RECOVERY_FOREGROUND Home foreground"
     # Recheck after capture: never act on stale observations from diagnostics.
-    eligible && target_available && foreground_ok && [ "$(read_routing | routing_state)" = stale ] || continue
+    eligible && target_available && recovery_foreground_ok && [ "$(read_routing | routing_state)" = stale ] || continue
     last_attempt=$(uptime_seconds)
     attempts=$((attempts+1))
     write_status "recovering confirmed stale routing"

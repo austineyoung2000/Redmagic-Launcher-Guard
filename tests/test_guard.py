@@ -21,6 +21,37 @@ def parse(function, data):
     return subprocess.run(['sh', '-c', '. "$1"; ' + function, 'test', str(LIB)], input=data, text=True, capture_output=True)
 
 class Parsers(unittest.TestCase):
+    def test_selected_home_resolver_requires_home_and_launcher_app(self):
+        script = r''' . "$1"
+BASE_HOLDER=com.example.launcher
+dumpsys() {
+  case "$*" in
+    *activities*) printf '%s\n' "$FOCUS" ;;
+    *package*) printf '%s\n' "$PACKAGE" ;;
+  esac
+}
+selected_home_component
+'''
+        import os
+        package = '''Activity Resolver Table:
+  android.intent.action.MAIN:
+    id com.example.launcher/.Home filter x
+      Category: "android.intent.category.HOME"
+      Category: "android.intent.category.LAUNCHER_APP"
+    id com.example.launcher/.Reset filter y
+      Category: "android.intent.category.HOME"
+Service Resolver Table:
+'''
+        for activity, data, expected in [
+            ('.Home', package, 'com.example.launcher/com.example.launcher.Home'),
+            ('.Reset', package, ''),
+            ('.Settings', package, ''),
+            ('.Home', package.replace('android.intent.category.LAUNCHER_APP', 'other'), ''),
+        ]:
+            env = dict(os.environ, FOCUS=f'topResumedActivity=ActivityRecord{{123 u0 com.example.launcher/{activity} t1}}', PACKAGE=data)
+            p = subprocess.run(['sh', '-c', script, 'test', str(LIB)], env=env, capture_output=True, text=True)
+            self.assertEqual(p.stdout.strip(), expected)
+
     def test_observed_healthy_and_stale(self):
         self.assertEqual(parse('routing_state', routing('com.teslacoilsw.launcher/.NovaLauncher')).stdout.strip(), 'healthy')
         self.assertEqual(parse('routing_state', routing(STOCK, STOCK, 'true')).stdout.strip(), 'stale')
@@ -174,7 +205,14 @@ read_role() {
  if [ "$SCENARIO" = role_change ] && [ "$t" -ge 3 ]; then echo org.launcher.t$t; else echo org.example.launcher; fi
 }
 eligible() { [ "$SCENARIO" != locked ] && [ "$(read_role)" = "$BASE_HOLDER" ]; }
-foreground_ok() { [ "$SCENARIO" != other_app ]; }
+foreground_ok() { case "$SCENARIO" in other_app|selected|selected_focus_change) return 1;; esac; return 0; }
+selected_home_component() {
+  t=$(cat "$MODDIR/tick")
+  case "$SCENARIO" in
+    selected) echo org.example.launcher/org.example.launcher.Home;;
+    selected_focus_change) [ "$t" -lt 4 ] && echo org.example.launcher/org.example.launcher.Home;;
+  esac
+}
 target_available() { [ "$SCENARIO" != missing_target ]; }
 uptime_seconds() { echo 1000; }
 read_routing() {
@@ -187,7 +225,13 @@ read_routing() {
 remember_incident() { echo incident >> "$MODDIR/events"; }
 capture() { echo capture >> "$MODDIR/events"; }
 timeout() { shift; shift; echo "am $*" >> "$MODDIR/events"; }
-dumpsys() { echo 'topResumedActivity=ActivityRecord{123 u0 com.zte.mifavor.launcher/com.android.launcher3.uioverrides.QuickstepLauncher t2}'; }
+dumpsys() {
+ if [ "$SCENARIO" = selected ]; then
+  echo 'topResumedActivity=ActivityRecord{123 u0 org.example.launcher/.Home t2}'
+ else
+  echo 'topResumedActivity=ActivityRecord{123 u0 com.zte.mifavor.launcher/com.android.launcher3.uioverrides.QuickstepLauncher t2}'
+ fi
+}
 ''')
             (root / 'healthy').write_text(routing('org.example.launcher/.Home'))
             (root / 'stale').write_text(routing(STOCK, STOCK, 'true'))
@@ -212,6 +256,14 @@ dumpsys() { echo 'topResumedActivity=ActivityRecord{123 u0 com.zte.mifavor.launc
         self.assertEqual(events.count('am force-stop'), 1)
         self.assertIn('am start --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME -p org.example.launcher', events)
         self.assertNotIn('-n ', events)
+
+    def test_selected_home_recovers_without_relaunching_over_it(self):
+        events = self.run_scenario('selected')
+        self.assertEqual(events.count('am force-stop'), 1)
+        self.assertNotIn('am start', events)
+
+    def test_selected_home_focus_change_cancels_recovery(self):
+        self.assertNotIn('am force-stop', self.run_scenario('selected_focus_change'))
 
     def test_no_restart_for_normal_transient_unknown_changed_or_locked_state(self):
         for scenario in ['healthy', 'transient', 'unknown', 'role_change', 'locked', 'other_app', 'missing_target']:
