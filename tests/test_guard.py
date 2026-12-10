@@ -147,7 +147,7 @@ exit "$code"
             (script.replace('RUNNING_UNLOCKED', 'RUNNING_LOCKED'), 'current user is not unlocked user 0'),
             (script.replace('showing=false', 'showing=true'), 'keyguard showing'),
             (script.replace('KeyguardServiceDelegate', 'UnknownPolicySection'), 'keyguard showing'),
-            (script.replace('uptime_seconds() { echo 1000;', 'uptime_seconds() { echo 30;'), 'startup grace period'),
+            (script.replace('uptime_seconds() { echo 1000;', 'uptime_seconds() { echo 14;'), 'startup grace period'),
             (script.replace('read_role() { echo org.example.launcher;', 'read_role() { echo org.other.launcher;'), 'saved Home changed'),
         ]
         for body, reason in cases:
@@ -155,6 +155,8 @@ exit "$code"
                 blocked = subprocess.run(['sh', '-c', body, 'test', str(LIB)], capture_output=True, text=True)
                 self.assertNotEqual(blocked.returncode, 0)
                 self.assertIn(reason, blocked.stdout)
+        at_threshold = subprocess.run(['sh', '-c', script.replace('uptime_seconds() { echo 1000;', 'uptime_seconds() { echo 15;'), 'test', str(LIB)], capture_output=True, text=True)
+        self.assertEqual(at_threshold.returncode, 0, at_threshold.stdout + at_threshold.stderr)
 
     def test_target_package_state(self):
         valid = '    User 0: installed=true hidden=false suspended=false stopped=false enabled=0 quarantined=false'

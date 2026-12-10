@@ -116,8 +116,8 @@ eligible() {
     active_module || return 1
     GATE_REASON="boot not complete"
     [ "$(getprop sys.boot_completed)" = 1 ] || return 1
-    GATE_REASON="startup grace period (90 seconds)"
-    [ "$(uptime_seconds)" -ge 90 ] || return 1
+    GATE_REASON="startup grace period (15 seconds)"
+    [ "$(uptime_seconds)" -ge 15 ] || return 1
     GATE_REASON="saved Home is not a third-party launcher"
     third_party_holder "$BASE_HOLDER" || return 1
     GATE_REASON="saved Home changed or unavailable"

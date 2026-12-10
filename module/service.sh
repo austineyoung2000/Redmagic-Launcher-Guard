@@ -23,7 +23,13 @@ cat /proc/sys/kernel/random/boot_id > "$STATE/monitor.boot"
 write_status "monitoring selected Home role"
 log_event "monitor started; confirmed-stale recovery enabled; no healthy baseline required"
 while active_module; do
-    sleep 30
+    # Poll more frequently around boot so the grace period is not followed by
+    # another 30-second wait. Normal monitoring stays at the original interval.
+    if [ "$(uptime_seconds)" -lt 120 ]; then
+        sleep 5
+    else
+        sleep 30
+    fi
     # Retry incomplete discovery lazily after boot, retaining legacy recovery.
     if [ "${DETECTION_MODE:-verified-fallback}" != discovered ] && [ "$(getprop sys.boot_completed)" = 1 ] && [ "${discovery_retried:-0}" = 0 ]; then
         detect_stock_launcher

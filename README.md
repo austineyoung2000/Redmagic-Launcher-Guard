@@ -2,7 +2,7 @@
 
 Standalone Magisk / KernelSU module for the REDMAGIC 11 Pro **NX809J**, designed for stock REDMAGICOS. Automatically recovers confirmed stale stock-launcher Home gesture routing for the selected third-party launcher. Independent of nubia-ly, Vector, Redmagic 11 Toolbox and Trigger Bridge. No launcher package is hardcoded as the preferred Home app.
 
-**0.1.6-test — phone validation required.** Adds recovery for a confirmed stale Quickstep route while the selected launcher's Home is foreground. The original stock-Home recovery remains enabled. The original automatic recovery was verified on REDMAGICOS11.0.18MR1_GB / launcher 16.0.020.000.2603171131; these identify the tested build, not a requirement. There is no exact Android SDK, REDMAGICOS or launcher-version restriction. Unknown failure evidence never triggers a speculative restart.
+**0.1.7-test — phone validation required.** Reduces the startup grace period to 15 seconds and checks every five seconds during the first two minutes of uptime. Recovery still requires completed boot, an unlocked user, an awake device, the same selected Home and three persistent stale-routing observations. The selected-Home and original stock-Home recovery paths remain enabled. There is no exact Android SDK, REDMAGICOS or launcher-version restriction.
 
 The new path checks the focused component belongs to the unchanged selected Home package and has an activity resolver filter containing both HOME and LAUNCHER_APP. This distinguishes Nova's regular Home from its separate HomeReset activity. Some launchers may lack this filter and remain on the existing stock-Home path. The selected Home must remain foreground throughout confirmation and the final check; a focus change cancels the attempt. After restarting the stock provider, the guard does not relaunch Home over the selected launcher.
 
@@ -40,7 +40,7 @@ Fix launcher availability parsing against the complete package dump: Android als
 
 The installed module's report exposed two blocked checks: `am get-current-user` failed with a Binder transaction error, and this firmware prints `KeyguardServiceDelegate` rather than `mKeyguardDelegate`. Eligibility now uses the working `dumpsys user` output to verify both current user 0 and `RUNNING_UNLOCKED`, accepts both observed keyguard labels, and reports the exact failed check.
 
-A prior healthy routing observation is no longer required. A stale-at-startup session can recover after a 90-second startup grace period if every mismatch and eligibility check passes. A previously observed healthy Home component is optional; otherwise the post-restart Home launch is constrained to the selected package with `MAIN` / `HOME` intent categories. Android resolves that launch, rather than guessing an activity name.
+A prior healthy routing observation is no longer required. A stale-at-startup session can recover after the startup grace period if every mismatch and eligibility check passes. A previously observed healthy Home component is optional; otherwise the post-restart Home launch is constrained to the selected package with `MAIN` / `HOME` intent categories. Android resolves that launch, rather than guessing an activity name.
 
 Version 0.1.1 fixed Android whitespace-formatted `roles.xml` parsing and added monitor visibility. Earlier 0.1.0 and 0.1.1 test versions could remain blocked on the affected device; do not treat their lack of recoveries as evidence that the firmware issue disappeared.
 
@@ -48,7 +48,7 @@ Version 0.1.1 fixed Android whitespace-formatted `roles.xml` parsing and added m
 
 Automatic recovery requires all of these conditions:
 
-- NX809J, completed boot, at least 90 seconds uptime, awake screen, current user 0 in `RUNNING_UNLOCKED`, and keyguard explicitly showing false.
+- NX809J, completed boot, at least 15 seconds uptime, awake screen, current user 0 in `RUNNING_UNLOCKED`, and keyguard explicitly showing false.
 - Exactly one saved HOME role holder that is a third-party package. Selecting the stock launcher, Game Space or a setup/provisioning Home does not qualify.
 - Three consecutive stale observations over at least ten seconds: `isDefaultHome=false`, `isHomeDisabled=false`, `homeAndOverviewSame=true`, and the identified stock Home activity targeted for both Home and Overview (or the verified legacy Quickstep target).
 - The saved default remains the same package throughout confirmation and immediately before recovery.
@@ -62,14 +62,14 @@ Normal checks never restart launchers. There is no unconditional startup restart
 
 ## Monitoring overhead
 
-The loop sleeps 30 seconds between checks; only a suspect state adds two five-second confirmation intervals. Detection normally takes about 10–40 seconds after an eligible stale stock Home screen appears, plus bounded command/capture time. No wake lock, continuous logcat collection or per-poll diagnostic writes. Status is rewritten only when its state changes; Android dump calls still have a polling cost. Screen-off state stops the deeper user/keyguard/routing checks. This is a recovery workaround, not a patch to the underlying firmware.
+During the first two minutes of uptime the loop sleeps five seconds between checks; afterward it sleeps 30 seconds. A suspect state adds two five-second confirmation intervals, plus bounded command/capture time. No wake lock, continuous logcat collection or per-poll diagnostic writes. Status is rewritten only when its state changes; Android dump calls still have a polling cost. Screen-off state stops the deeper user/keyguard/routing checks. This is a recovery workaround, not a patch to the underlying firmware.
 
 ## Install and test
 
 1. Get the ZIP from **Actions → Validate and package → Artifacts**, or run `python3 scripts/build.py` locally.
 2. Install the module ZIP through Magisk or KernelSU Manager and reboot once.
 3. Keep your preferred third-party launcher selected in Android settings.
-4. After unlocking and at least 90 seconds uptime, use the module's **Action** button. It prints the module version, monitor liveness, selected Home, current routing, exact live eligibility result and recorded recovery results. Action saves a support report and never restarts launchers.
+4. After unlocking and at least 15 seconds uptime, use the module's **Action** button. It prints the module version, monitor liveness, selected Home, current routing, exact live eligibility result and recorded recovery results. Action saves a support report and never restarts launchers.
 5. If the bug is present, leave stock Home visible for about a minute. Read Action afterward; `confirmed mismatch; recovery attempt ...` followed by `post-recovery routing: healthy` is evidence of an automatic recovery.
 
 Healthy routing should show `monitoring: healthy baseline learned`; that observed component improves launch specificity but is optional. A stale state while another app is foreground shows `waiting for eligible Home foreground`. Paused checks report their reason. Zero attempts alone is not proof that recovery works.
